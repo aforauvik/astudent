@@ -29,6 +29,14 @@ const SignIn = () => {
 			return;
 		}
 
+		// Update user's timezone on sign in (in case they're in a different timezone)
+		const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		await supabase.auth.updateUser({
+			data: {
+				timezone: userTimezone,
+			},
+		});
+
 		router.push("/dashboard");
 	};
 

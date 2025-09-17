@@ -30,6 +30,9 @@ const SignUp = () => {
 		setError("");
 		setLoading(true);
 
+		// Get user's timezone
+		const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 		const {data, error} = await supabase.auth.signUp({
 			name,
 			email,
@@ -37,6 +40,7 @@ const SignUp = () => {
 			options: {
 				data: {
 					display_name: name,
+					timezone: userTimezone,
 				},
 			},
 		});

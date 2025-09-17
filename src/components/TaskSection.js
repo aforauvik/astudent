@@ -357,6 +357,7 @@ const TaskSection = ({title, onTaskChange, onDurationChange}) => {
 
 	useEffect(() => {
 		fetchTasks();
+		checkAndResetDailyTasks();
 
 		const handleClickOutside = (e) => {
 			if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
@@ -395,6 +396,98 @@ const TaskSection = ({title, onTaskChange, onDurationChange}) => {
 			setTasks(data || []);
 		}
 		setIsLoading(false);
+	};
+
+	const checkAndResetDailyTasks = async () => {
+		try {
+			const {data: sessionData, error: sessionError} =
+				await supabase.auth.getSession();
+
+			if (sessionError || !sessionData?.session) {
+				return;
+			}
+
+			const userId = sessionData.session.user.id;
+			const userTimezone =
+				sessionData.session.user.user_metadata?.timezone ||
+				Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+			// Get current date in user's timezone
+			const now = new Date();
+			const userDate = new Date(
+				now.toLocaleString("en-US", {timeZone: userTimezone})
+			);
+			const todayString = userDate.toISOString().split("T")[0]; // YYYY-MM-DD format
+
+			// Get or create user settings
+			let {data: userSettings, error: settingsError} = await supabase
+				.from("user_settings")
+				.select("last_reset_date, timezone")
+				.eq("user_id", userId)
+				.single();
+
+			// If no settings exist, create them
+			if (settingsError && settingsError.code === "PGRST116") {
+				const {data: newSettings, error: createError} = await supabase
+					.from("user_settings")
+					.insert([
+						{
+							user_id: userId,
+							timezone: userTimezone,
+							last_reset_date: null,
+						},
+					])
+					.select()
+					.single();
+
+				if (createError) {
+					console.error("Error creating user settings:", createError);
+					return;
+				}
+				userSettings = newSettings;
+			} else if (settingsError) {
+				console.error("Error fetching user settings:", settingsError);
+				return;
+			}
+
+			// Check if we need to reset (new day in user's timezone)
+			if (
+				!userSettings.last_reset_date ||
+				userSettings.last_reset_date !== todayString
+			) {
+				// Reset all Daily tasks to unchecked
+				const {error: resetError} = await supabase
+					.from("tasks")
+					.update({done: false})
+					.eq("user_id", userId)
+					.eq("day_of_week", "Daily");
+
+				if (!resetError) {
+					// Update last reset date in user_settings table
+					await supabase
+						.from("user_settings")
+						.update({
+							last_reset_date: todayString,
+							timezone: userTimezone,
+							updated_at: new Date().toISOString(),
+						})
+						.eq("user_id", userId);
+
+					// Also update user metadata as backup
+					await supabase.auth.updateUser({
+						data: {
+							last_reset_date: todayString,
+							timezone: userTimezone,
+						},
+					});
+
+					// Refresh tasks to reflect the reset
+					fetchTasks();
+				}
+			}
+		} catch (error) {
+			console.error("Error checking/resetting daily tasks:", error);
+		}
 	};
 
 	// New: syncTasks (no spinner)
