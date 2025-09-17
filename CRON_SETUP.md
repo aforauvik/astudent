@@ -44,9 +44,10 @@ The cron job will automatically be set up when you deploy to Vercel with the `ve
 
 ### Cron Schedule
 
-- **Schedule**: `0 * * * *` (runs every hour at minute 0)
+- **Schedule**: `0 0 * * *` (runs daily at midnight UTC)
 - **Endpoint**: `/api/cron/reset-daily-tasks`
 - **Method**: GET or POST
+- **Note**: Hobby plan limitation - runs once per day instead of hourly
 
 ### Process
 
